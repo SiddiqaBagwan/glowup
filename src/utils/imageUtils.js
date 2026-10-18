@@ -3,7 +3,8 @@
  */
 
 // Elegant default sample portrait for testing without uploading a personal photo
-export const SAMPLE_SELFIE_URL = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80';
+export const SAMPLE_SELFIE_URL = '/sample-model.jpg';
+export const FALLBACK_SAMPLE_SELFIE_URL = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80';
 
 /**
  * Loads an image from a URL or data URL and returns an HTMLImageElement
@@ -11,9 +12,21 @@ export const SAMPLE_SELFIE_URL = 'https://images.unsplash.com/photo-153452874177
 export function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (typeof src === 'string' && (src.startsWith('http://') || src.startsWith('https://'))) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
-    img.onerror = (err) => reject(new Error('Failed to load image.'));
+    img.onerror = () => {
+      if (src === SAMPLE_SELFIE_URL && FALLBACK_SAMPLE_SELFIE_URL) {
+        const fallbackImg = new Image();
+        fallbackImg.crossOrigin = 'anonymous';
+        fallbackImg.onload = () => resolve(fallbackImg);
+        fallbackImg.onerror = () => reject(new Error('Failed to load image.'));
+        fallbackImg.src = FALLBACK_SAMPLE_SELFIE_URL;
+        return;
+      }
+      reject(new Error('Failed to load image.'));
+    };
     img.src = src;
   });
 }

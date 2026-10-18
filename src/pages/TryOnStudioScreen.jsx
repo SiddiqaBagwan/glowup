@@ -72,7 +72,15 @@ export default function TryOnStudioScreen({
   const [faceStructure, setFaceStructure] = useState(null);
   const [eyesDetected, setEyesDetected] = useState(true);
   const [detectionError, setDetectionError] = useState(null);
+  const [isEngineError, setIsEngineError] = useState(false);
+  const [retryDetectionTrigger, setRetryDetectionTrigger] = useState(0);
   const [detectionWarning, setDetectionWarning] = useState(null);
+
+  const handleRetryDetection = () => {
+    setDetectionError(null);
+    setIsEngineError(false);
+    setRetryDetectionTrigger((prev) => prev + 1);
+  };
   const [blushCategory, setBlushCategory] = useState('All');
   const [showLipOutlines, setShowLipOutlines] = useState(false);
 

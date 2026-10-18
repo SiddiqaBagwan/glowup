@@ -53,11 +53,68 @@ export const FACE_STRUCTURE_INDICES = {
   noseTip: 1
 };
 
+// Match exact version of @mediapipe/tasks-vision installed in project
+const MEDIAPIPE_VISION_VERSION = '1.0.1';
+
+// Prioritize local assets (fastest, offline-safe, no CORS/CDN issues), with pinned CDN fallbacks
+const WASM_PATHS = [
+  '/wasm',
+  `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VISION_VERSION}/wasm`,
+  `https://unpkg.com/@mediapipe/tasks-vision@${MEDIAPIPE_VISION_VERSION}/wasm`
+];
+
+const MODEL_PATHS = [
+  '/models/face_landmarker.task',
+  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
+];
+
 let landmarkerPromise = null;
 let landmarkerInstance = null;
 
 /**
+ * Robustly initializes FaceLandmarker trying local assets first, then pinned CDN fallbacks,
+ * and falling back from GPU delegate to CPU delegate if WebGL is unavailable.
+ */
+async function initLandmarker() {
+  let lastError = null;
+
+  for (const delegate of ['GPU', 'CPU']) {
+    for (const wasmPath of WASM_PATHS) {
+      let filesetResolver;
+      try {
+        filesetResolver = await FilesetResolver.forVisionTasks(wasmPath);
+      } catch (wasmErr) {
+        lastError = wasmErr;
+        console.warn(`[GlowUp FaceDetector] Could not resolve vision tasks from ${wasmPath}:`, wasmErr);
+        continue;
+      }
+
+      for (const modelPath of MODEL_PATHS) {
+        try {
+          const landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+            baseOptions: {
+              modelAssetPath: modelPath,
+              delegate
+            },
+            outputFaceBlendshapes: false,
+            runningMode: 'IMAGE',
+            numFaces: 2
+          });
+          return landmarker;
+        } catch (modelErr) {
+          lastError = modelErr;
+          console.warn(`[GlowUp FaceDetector] Failed initializing with delegate=${delegate}, model=${modelPath}:`, modelErr);
+        }
+      }
+    }
+  }
+
+  throw lastError || new Error('Could not initialize FaceLandmarker with any available assets.');
+}
+
+/**
  * Initializes and caches the MediaPipe FaceLandmarker singleton.
+ * Clears cached promise on failure to allow subsequent retries.
  */
 export async function getFaceLandmarker() {
   if (landmarkerInstance) {
@@ -65,47 +122,16 @@ export async function getFaceLandmarker() {
   }
 
   if (!landmarkerPromise) {
-    landmarkerPromise = (async () => {
-      try {
-        const filesetResolver = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
-        );
-
-        const landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-          baseOptions: {
-            modelAssetPath:
-              'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-            delegate: 'GPU'
-          },
-          outputFaceBlendshapes: false,
-          runningMode: 'IMAGE',
-          numFaces: 2
-        });
-
-        landmarkerInstance = landmarker;
-        return landmarker;
-      } catch (err) {
-        console.warn('GPU delegate failed or initial setup error, retrying with CPU delegate:', err);
-        // Fallback to CPU delegate if WebGL is unavailable on device
-        const filesetResolver = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
-        );
-
-        const landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-          baseOptions: {
-            modelAssetPath:
-              'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-            delegate: 'CPU'
-          },
-          outputFaceBlendshapes: false,
-          runningMode: 'IMAGE',
-          numFaces: 2
-        });
-
-        landmarkerInstance = landmarker;
-        return landmarker;
-      }
-    })();
+    landmarkerPromise = initLandmarker()
+      .then((instance) => {
+        landmarkerInstance = instance;
+        return instance;
+      })
+      .catch((err) => {
+        // Reset cached promise so subsequent attempts or retries can re-attempt initialization
+        landmarkerPromise = null;
+        throw err;
+      });
   }
 
   return landmarkerPromise;
@@ -113,16 +139,28 @@ export async function getFaceLandmarker() {
 
 /**
  * Detects face and extracts lip contour points from an image element.
- * Handles edge cases: no face, multiple faces, face too small.
+ * Distinguishes between engine loading errors and genuine face detection misses.
  */
 export async function detectFaceAndLips(imageElement) {
+  let landmarker;
   try {
-    const landmarker = await getFaceLandmarker();
+    landmarker = await getFaceLandmarker();
+  } catch (err) {
+    console.error('Error initializing face landmarker:', err);
+    return {
+      success: false,
+      isEngineError: true,
+      error: "Face detection engine could not be loaded. Please check your connection and try again."
+    };
+  }
+
+  try {
     const result = landmarker.detect(imageElement);
 
     if (!result || !result.faceLandmarks || result.faceLandmarks.length === 0) {
       return {
         success: false,
+        isEngineError: false,
         error: "We couldn't find a clear face. Try a front-facing photo with good lighting."
       };
     }
@@ -251,10 +289,11 @@ export async function detectFaceAndLips(imageElement) {
       warning
     };
   } catch (err) {
-    console.error('Error in face/lip detection:', err);
+    console.error('Error in face/lip detection processing:', err);
     return {
       success: false,
-      error: "Face detection was interrupted. Please try again with a clear photo."
+      isEngineError: false,
+      error: "Could not process facial features from this photo. Please try a clear front-facing selfie."
     };
   }
 }
