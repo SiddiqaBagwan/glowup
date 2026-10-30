@@ -4,7 +4,7 @@
 
 GlowUp is a **mobile-first AI-powered virtual makeup experience** that lets you experiment with makeup directly on your own photo.
 
-Upload a selfie, choose your makeup, adjust the intensity, and see how the look changes — all through a lightweight browser-based experience.
+Upload a selfie, choose your makeup, adjust the intensity, and see how the look changes - all through a lightweight browser-based experience.
 
 > 💄 **Lipstick · Eyeliner · Contour · Blush**
 > ✨ AI-powered shade suggestions
