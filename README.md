@@ -143,6 +143,7 @@ Instead of overwhelming users with dozens of choices, GlowUp surfaces:
 For example:
 
 ```text
+
 ✨ Recommended for you
 
 1. Dusty Rose
