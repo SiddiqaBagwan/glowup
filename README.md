@@ -478,6 +478,7 @@ and
 * [x] History
 * [x] Share Look
 * [x] Profile / guest mode
+      
 
 ### 🔄 Next
 
