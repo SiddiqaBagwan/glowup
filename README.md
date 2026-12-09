@@ -1,6 +1,5 @@
 # ✨ GlowUp
 
-
 ### Try your makeup before you wear it.
 
 GlowUp is a **mobile-first AI-powered virtual makeup experience** that lets you experiment with makeup directly on your own photo.
